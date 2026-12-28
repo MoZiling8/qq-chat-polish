@@ -1645,6 +1645,7 @@ var GroupSubscription = class {
       accountId,
       receive,
       allowsGroup: options.allowsGroup,
+      routes: Array.isArray(options.mentionRecovery) ? options.mentionRecovery.slice(0,200) : [],
       signal: lifetime2.signal,
       dispose,
       seen: /* @__PURE__ */ new Set(),
@@ -1679,7 +1680,7 @@ var GroupSubscription = class {
   known(accountId, groupId, messageId) {
     return this.entry?.accountId === accountId && this.entry.seen.has(groupId + "/" + messageId);
   }
-  offer(raw, accountId, runtimeSignal) {
+  offer(raw, accountId, runtimeSignal, recovery) {
     const entry = this.entry;
     if (!entry?.allowsGroup || entry.accountId !== accountId || runtimeSignal.aborted || entry.pending >= 64) return;
     let groupId;
@@ -1697,14 +1698,22 @@ var GroupSubscription = class {
       const event = normalizeGroupEvent(raw, accountId, (id2) => id2 === groupId);
       if (!event) return;
       const key = groupId + "/" + event.messageId;
-      if (entry.seen.has(key)) return;
+      if (entry.seen.has(key)) return false;
+      if (recovery && (!recovery.valid() || !event.atSelf || event.atAll)) return false;
+      if (event.atSelf && entry.routes.some(row => row.groupId === groupId)) {
+        if (!await claimMention(this.store,accountId,event,recovery)) return false;
+        await this.authorize(accountId,groupId);
+        if (runtimeSignal.aborted || this.entry !== entry || (recovery && !recovery.valid())) return false;
+      }
       if (entry.seen.size >= 2048) entry.seen.delete(entry.seen.values().next().value);
       entry.seen.add(key);
       await bounded(entry.signal, () => entry.receive(event));
+      return true;
     }).catch(() => {
     }).finally(() => {
       entry.pending--;
     });
+    return entry.tail;
   }
 };
 
@@ -3515,6 +3524,198 @@ var TextContinuations = class {
 };
 
 // src/runtime.ts
+// QQ restart recovery. The cursor contains no message bodies or raw account IDs.
+function gapCandidates(rows, user, config, start, end) {
+  const ids = new Set(), out = [];
+  for (const raw of rows.slice(-50)) {
+    try {
+      if (!Number.isSafeInteger(raw?.time) || raw.time < start || raw.time > end ||
+          privateSender(raw, config) !== user || account(raw.sender?.user_id) !== user ||
+          raw.group_id || raw.recalled || raw.is_recalled || raw.is_deleted) continue;
+      const key = id(raw.message_id);
+      if (key === "0" || ids.has(key)) continue;
+      const bytes = Buffer.byteLength(JSON.stringify(raw));
+      const event = privateEvent(raw, config, bytes);
+      if (!event || !event.segments.length) continue;
+      ids.add(key);
+      out.push({ raw, bytes, key });
+    } catch { /* A malformed row must not prevent later messages from being received. */ }
+  }
+  return out.sort((a,b) => a.raw.time - b.raw.time);
+}
+class PrivateGap {
+  constructor(runtime) {
+    this.r = runtime;
+    this.reset();
+  }
+  reset() {
+    this.epoch = {};
+    this.session = undefined;
+    this.next = 0;
+    this.scan = undefined;
+  }
+  ready(session) {
+    const r = this.r;
+    if (this.busy || !session || r.signal.aborted || r.state.state !== "online" || r.stopped) return;
+    if (this.session && this.session !== session) this.reset();
+    if (Date.now() < this.next) return;
+    this.session = session;
+    const epoch = this.epoch;
+    this.next = Date.now()+5000;
+    this.busy = this.step(epoch,session).catch(() => {
+      if (this.live(epoch)) this.log("unavailable");
+    }).finally(() => { this.busy = undefined; });
+  }
+  live(epoch) {
+    return this.epoch===epoch && !this.r.signal.aborted && !this.r.stopped && this.r.state.state==="online";
+  }
+  log(status,count=0) {
+    try { this.r.ctx.logger.info("QQ 私聊补收", {status,count}); } catch {}
+  }
+  async step(epoch,session) {
+    const r=this.r, {config,ctx}=r;
+    const users=[...new Set(config.allowedUsers)].filter(u=>u!==config.accountId).sort();
+    if(!users.length)return;
+    const file="private-gap-"+digest(config.accountId)+".json";
+    const scope=digest([config.accountId,users,session,config.permission,config.connectionMode]);
+    const now=Date.now();
+    const current=async()=>this.live(epoch) && await ctx.sessions.current()===session && this.live(epoch);
+    if (!this.scan) {
+      const prev=await ctx.config.read(file);
+      if(!await current())return;
+      const active=prev?.version===1 && prev.scope===scope && Number.isSafeInteger(prev.at) &&
+        prev.at<=now && now-prev.at<=600000;
+      this.scan={start:Math.floor((prev.at||now)/1000)-3,end:Math.floor(now/1000)+2,
+        pass:active?0:3,seen:new Set()};
+      this.log(active?"checking":"baseline");
+    }
+    const batch=this.scan;
+    if(batch.pass<3){
+      let count=0,errors=0;
+      for(const user of users){
+        if(!await current())return;
+        try{
+          const page=await r.bot.request("get_friend_msg_history",{user_id:Number(user),count:50},r.signal,false,6000);
+          if(!Array.isArray(page?.messages))throw Error("history unavailable");
+          if(!await current())return;
+          for(const row of gapCandidates(page.messages,user,config,batch.start,batch.end)){
+            const peer="direct:"+user, key=peer+"/"+row.key;
+            if(batch.seen.has(key)||r.inflight.has(key))continue;
+            const saved=await ctx.config.read("inbox-"+digest([config.accountId,peer,row.key])+".json");
+            // Never re-run an accepted message or an uncertain media/tool operation.
+            if(saved && Object.keys(saved).length){batch.seen.add(key);continue;}
+            if(!await current() || (await r.channel.context(peer)).id!==session || !this.live(epoch))return;
+            if(r.inflight.has(key))continue;
+            if(r.inflight.size>=64){errors++;break;}
+            r.accept(row.raw,row.bytes);
+            if(r.inflight.has(key)){batch.seen.add(key);count++;}
+          }
+        }catch{errors++;}
+      }
+      if(!this.live(epoch))return;
+      batch.pass++;
+      if(count || errors || batch.pass===3)this.log(errors?"incomplete":count?"accepted":"checked",count);
+      if(batch.pass<3){this.next=Date.now()+(batch.pass===1?3000:8000);return;}
+    }
+    if(!await current())return;
+    await ctx.config.save(file,{version:1,scope,at:now});
+    if(this.live(epoch))this.next=Date.now()+15000;
+  }
+}
+
+
+// Only accept a native, individually addressed mention. Never replay CQ text or notices.
+function groupCandidate(rows, self, group, start, end) {
+  let latest, answered = -1;
+  for (const raw of rows.slice(-50)) {
+    try {
+      if (!Number.isSafeInteger(raw?.time) || raw.time < start ||
+          accountOrEmpty(raw.group_id) !== group || accountOrEmpty(raw.self_id) !== self ||
+          raw.message_type !== "group") continue;
+      if (accountOrEmpty(raw.user_id) === self) {
+        answered = Math.max(answered, raw.time);
+        continue;
+      }
+      if (raw.time > end || raw.post_type !== "message" || raw.sub_type !== "normal" ||
+          raw.recalled || raw.is_recalled || raw.is_deleted || raw.anonymous ||
+          !raw.sender?.user_id || !Array.isArray(raw.message) ||
+          !raw.message.some(s => s.type === "at" && String(s.data?.qq) === self) ||
+          raw.message.some(s => s.type === "at" && String(s.data?.qq) !== self)) continue;
+      const event = normalizeGroupEvent(raw, self, g => g === group);
+      if (event?.atSelf && !event.atAll && (!latest || latest.time <= raw.time)) latest = raw;
+    } catch {}
+  }
+  return latest && latest.time > answered ? latest : undefined;
+}
+
+// Serialized with live events by GroupSubscription.tail. Claim before dispatch:
+// an uncertain delivery must never lead to an automatic second reply.
+async function claimMention(ctx, self, event, recovered) {
+  const file = "group-seen-" + digest([self,event.groupId]) + ".json";
+  const prev = await ctx.config.read(file);
+  const now = Date.now(), key = digest(event.messageId);
+  const ids = Array.isArray(prev?.ids) ? prev.ids.filter(x => x.at >= now-660000) : [];
+  if (ids.some(x => x.key === key) || (recovered && prev?.at >= recovered.time*1000)) return false;
+  ids.push({key,at:now});
+  await ctx.config.save(file,{at:now,ids:ids.slice(-128)});
+  return true;
+}
+
+class GroupGap extends PrivateGap {
+  ready(session) {
+    const entry = this.r.groupSubscription.entry;
+    if (entry !== this.entry) { this.reset(); this.entry = entry; }
+    if (entry?.routes?.length && entry.accountId === this.r.config.accountId) super.ready(session);
+  }
+  log(status,count=0) {
+    try { this.r.ctx.logger.info("QQ 群聊补收",{status,count}); } catch {}
+  }
+  async step(epoch,session) {
+    const {ctx,config,groupSubscription:sub,bot,signal} = this.r;
+    const entry = this.entry, self = config.accountId, routes = entry.routes;
+    const valid = () => this.live(epoch) && sub.entry === entry && !entry.signal.aborted;
+    const file = "group-gap-" + digest(self) + ".json";
+    const scope = digest([self,session,routes,config.connectionMode]);
+    const now = Date.now();
+    if (!this.scan) {
+      const prev = await ctx.config.read(file);
+      if (!valid()) return;
+      const active = prev?.scope === scope && Number.isSafeInteger(prev.at) &&
+        prev.at <= now && now-prev.at <= 600000;
+      this.scan = {start:Math.floor((prev?.at || now)/1000)-2,end:Math.floor(now/1000),
+        pass:active?0:3,done:new Set()};
+      this.log(active?"checking":"baseline");
+    }
+    const batch = this.scan;
+    if (batch.pass < 3) {
+      let count=0, errors=0;
+      for (const {groupId} of routes) {
+        if (!valid()) return;
+        if (batch.done.has(groupId)) continue;
+        try {
+          await sub.authorize(self,groupId);
+          if (!valid()) return;
+          const page = await bot.request("get_group_msg_history",
+            {group_id:Number(groupId),count:50},signal,false,6000);
+          if (!Array.isArray(page?.messages)) throw Error("history unavailable");
+          const raw = groupCandidate(page.messages,self,groupId,batch.start,batch.end);
+          if (!raw) continue;
+          if (await ctx.sessions.current() !== session || !valid()) return;
+          const result = await sub.offer(raw,self,signal,{time:raw.time,valid});
+          if (result) count++;
+          if (result !== undefined) batch.done.add(groupId);
+        } catch { errors++; }
+      }
+      if (!valid()) return;
+      batch.pass++;
+      if (count || errors || batch.pass===3) this.log(errors?"incomplete":count?"accepted":"checked",count);
+      if (batch.pass<3) { this.next=Date.now()+(batch.pass===1?3000:8000); return; }
+    }
+    if (!valid() || await ctx.sessions.current() !== session || !valid()) return;
+    await ctx.config.save(file,{scope,at:now});
+    this.next=Date.now()+15000;
+  }
+}
 var QQRuntime = class {
   ctx;
   config;
@@ -3579,9 +3780,13 @@ var QQRuntime = class {
         return "host_blocked";
       }
     });
+    this.gap = new PrivateGap(this);
+    this.groupGap = new GroupGap(this);
+    groupSubscription.store = ctx;
     this.bot = new OneBot(config, this.signal, (event, wireBytes) => this.accept(event, wireBytes), (state) => {
       const changed = this.state.state !== state.state;
       this.state = state;
+      if(changed){this.gap.reset();this.groupGap.reset();}
       if (changed && !this.signal.aborted) {
         try {
           ctx.emit("plugin:qq:connection-changed", { accountId: config.accountId, state: state.state });
@@ -3719,6 +3924,7 @@ var QQRuntime = class {
             this.directSending = task.catch(() => {
             });
             await task;
+            if(this.bindingState.state==="ready" && this.bindingState.sessionId===sessionId2){this.gap.ready(sessionId2);this.groupGap.ready(sessionId2);}
           } else this.bindingState = { state: "waiting" };
         }
       } catch (error) {
@@ -4349,7 +4555,7 @@ var QQRuntime = class {
       this.channel.dispose();
     } catch {
     }
-    this.stopPromise = Promise.allSettled([...this.pending, this.tail, this.directSending, this.sending, this.miniAppSending, this.bindingSync, this.media.dispose()]).then(() => {
+    this.stopPromise = Promise.allSettled([this.gap.busy, this.groupGap.busy, ...this.pending, this.tail, this.directSending, this.sending, this.miniAppSending, this.bindingSync, this.media.dispose()]).then(() => {
     });
     return this.stopPromise;
   }
