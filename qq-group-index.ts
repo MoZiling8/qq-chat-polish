@@ -464,6 +464,9 @@ class GroupRuntime {
     }
     this.unregister = this.qq.registerGroupReceiver((event) => this.onEvent(event), {
       signal: this.ctx.signal,
+      mentionRecovery: this.config.replyOnAt ? this.config.groups.map(rule => ({
+        groupId: rule.groupId, persona: this.effectivePersona(rule), permission: this.config.permission
+      })) : [],
       allowsGroup: (groupId) => this.config.enabled && Boolean(this.ruleFor(String(groupId ?? "")))
     });
     void this.refreshNames();
@@ -482,6 +485,9 @@ class GroupRuntime {
     if (!service || typeof service.registerGroupReceiver !== "function") return;
     this.unregister = service.registerGroupReceiver((event) => this.onEvent(event), {
       signal: this.ctx.signal,
+      mentionRecovery: this.config.replyOnAt ? this.config.groups.map(rule => ({
+        groupId: rule.groupId, persona: this.effectivePersona(rule), permission: this.config.permission
+      })) : [],
       allowsGroup: (groupId) => this.config.enabled && Boolean(this.ruleFor(String(groupId ?? "")))
     });
   }
@@ -692,7 +698,11 @@ class GroupRuntime {
     }
     const before = this.personaSet(previous);
     const after = this.personaSet(next);
-    if (this.hasChannel() && previous.permission === next.permission && before.join("|") === after.join("|")) return;
+    if (this.hasChannel() && previous.permission === next.permission && before.join("|") === after.join("|")) {
+      if (previous.replyOnAt !== next.replyOnAt || JSON.stringify(previous.groups) !== JSON.stringify(next.groups) ||
+          previous.personaId !== next.personaId) this.bindReceiver();
+      return;
+    }
     this.start();
   }
 

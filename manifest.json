@@ -1,12 +1,13 @@
 {
   "module": "qq-chat-polish",
-  "version": "2026.12.27.1",
+  "version": "2026.12.28.10",
   "files": [
     {
       "source": "qq-group-index.ts",
       "path": "plugins/qq/sub/group/index.ts",
-      "sha256": "2010bd127b69bf5ba1aec63772ecaca0f5c60074297d066fb5ad8b2d9a3cace0",
+      "sha256": "ffd63f7e45e36a4d9435ae9a5c6e79cf3a753271a3779605c6fc98336cd46b49",
       "accept": [
+        "ffd63f7e45e36a4d9435ae9a5c6e79cf3a753271a3779605c6fc98336cd46b49",
         "2010bd127b69bf5ba1aec63772ecaca0f5c60074297d066fb5ad8b2d9a3cace0",
         "77dc8c51ba431f4f34acd265f9d840687390090728379707324861864913e5b3",
         "cf9adbfc25c811906d878a30734f1ba3a2f644c6f238bc1b5011dbb619b50c23",
@@ -17,9 +18,11 @@
     {
       "source": "qq-main.js",
       "path": "plugins/qq/main.js",
-      "sha256": "d10f7368f4b727e563bbef7935a76e3ae03a42a2fa6dca2af95b331a1919ed77",
+      "sha256": "c1c16b4be9d8a9ebe8fcda508103044cf2eb68c76d4e656477e9769d9ed85e47",
       "accept": [
+        "c1c16b4be9d8a9ebe8fcda508103044cf2eb68c76d4e656477e9769d9ed85e47",
         "d10f7368f4b727e563bbef7935a76e3ae03a42a2fa6dca2af95b331a1919ed77",
+        "65ea6864ff27f8215b20f22ebc8926ac1cf10ae9ac390a04afbc29a61e6235da",
         "53ce48684a02f1cc777e052d2a5befb488334cef130139935f29e3f55e03c59a",
         "bd931ce78681483394d461c91569ad458105f40205701036ce1d293de3c4a1b6",
         "368b597e25b702519eeb62f92f28eefe3e56230b611e45e167c842974b461f06",
