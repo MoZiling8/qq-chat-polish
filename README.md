@@ -1,5 +1,9 @@
 # QQ 文字与分享卡片
 
+## 2026.12.29.1 QQ 图库配文发送
+
+QQ 主插件与已安装的图库子插件兼容图片项的空文字和文字项的默认模式，保留参数检查。完整修复需要同时更新主模型图片路由与 QQ 补丁，或安装合集后重启鲸鱼。[下载八模块合集](https://github.com/Tianming-Lei/whalelife-monitor/raw/zip/dist-whalelife-suite.zip)。
+
 ## 2026.12.28.10 QQ 群聊断线补收
 
 群聊需要同时更新 QQ 父插件和群聊子插件。请使用 [QQ 聊天补丁](https://github.com/Tianming-Lei/qq-chat-polish/raw/zip/dist-qq-chat-polish.zip) 或八模块合集。分享卡片补丁只更新父插件。不会自动开启群聊或修改白名单。建议选仅被 @ 回复，关闭关键词、跟随、戳一戳、全体和主动发言，分段上限设为 1。
