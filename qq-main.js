@@ -5602,12 +5602,19 @@ function gallerySendingTools(ctx, qq, gallery, lifetime2 = ctx.signal) {
         let imageCount = 0, encodedSize = 0;
         for (const raw of input.parts) {
           signal.throwIfAborted();
-          const p = object(raw);
+          const p = { ...object(raw) };
+          // Some providers populate unused fields in the shared part schema.
+          if (p.type === "image" && p.text === "") delete p.text;
+          if (p.type === "text") {
+            if (p.mode === "auto") delete p.mode;
+            if (p.id === "") delete p.id;
+          }
           if (p.type === "text" && Object.keys(p).every((k) => ["type", "text"].includes(k)) && typeof p.text === "string" && p.text.trim()) {
             parts.push({ type: "text", text: p.text });
             continue;
           }
-          if (p.type !== "image" || Object.keys(p).some((k) => !["type", "id", "mode"].includes(k)) || typeof p.id !== "string" || !/^[a-f0-9]{64}$/.test(p.id) || !["auto", "image", "meme"].includes(String(p.mode ?? "auto")) || ++imageCount > 8) throw new QQError("input", "\u56FE\u7247\u53C2\u6570\u65E0\u6548\u3002");
+          if (p.type !== "image" || Object.keys(p).some((k) => !["type", "id", "mode"].includes(k)) || typeof p.id !== "string" || !/^[a-f0-9]{64}$/.test(p.id) || !["auto", "image", "meme"].includes(String(p.mode ?? "auto")) || ++imageCount > 8)
+            return { ...failed2(session), error: "图文分段参数无效，未发送。文字项仅填 type 和 text，图片项仅填 type、64 位图库 id 和可选 mode，最多 8 张。不要自动重试。" };
           const description = await gallery.describe(p.id);
           if (description.archived || p.mode === "meme" && !description.purposes.includes("meme")) throw new QQError("image", "\u56FE\u7247\u5DF2\u5F52\u6863\u6216\u4E0D\u5141\u8BB8\u4F5C\u4E3A\u8868\u60C5\u53D1\u9001\u3002");
           const media = await gallery.readMedia(p.id, { signal });

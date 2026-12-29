@@ -1,6 +1,6 @@
 {
   "module": "qq-chat-polish",
-  "version": "2026.12.28.10",
+  "version": "2026.12.29.1",
   "files": [
     {
       "source": "qq-group-index.ts",
@@ -18,8 +18,9 @@
     {
       "source": "qq-main.js",
       "path": "plugins/qq/main.js",
-      "sha256": "c1c16b4be9d8a9ebe8fcda508103044cf2eb68c76d4e656477e9769d9ed85e47",
+      "sha256": "015a78514aa159abaa2630d8377a9e76637bf73e2b8af4489f1997c4288c6be9",
       "accept": [
+        "015a78514aa159abaa2630d8377a9e76637bf73e2b8af4489f1997c4288c6be9",
         "c1c16b4be9d8a9ebe8fcda508103044cf2eb68c76d4e656477e9769d9ed85e47",
         "d10f7368f4b727e563bbef7935a76e3ae03a42a2fa6dca2af95b331a1919ed77",
         "65ea6864ff27f8215b20f22ebc8926ac1cf10ae9ac390a04afbc29a61e6235da",
@@ -81,6 +82,17 @@
         "8e3e1b33d7405ca3093d8ece8b3c22953d212a87006eeaeb99d22b9dcd83cafe"
       ],
       "create": true
+    },
+    {
+      "path": "plugins/qq/sub/gallery/index.ts",
+      "source": "qq-gallery-index.ts",
+      "sha256": "efb5943385c35c5fbc9fbadc7075ee34ed20517cb75f339896df81c93d4172e8",
+      "accept": [
+        "efb5943385c35c5fbc9fbadc7075ee34ed20517cb75f339896df81c93d4172e8",
+        "f4a4b9209364e616a20acd85450a91d827841fc6ae0811cbe741e37f4ab5392d"
+      ],
+      "create": false,
+      "optionalBase": "plugins/qq/sub/gallery/index.ts"
     }
   ]
 }
