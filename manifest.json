@@ -1,6 +1,6 @@
 {
   "module": "qq-chat-polish",
-  "version": "2026.12.29.2",
+  "version": "2026.12.30.1",
   "files": [
     {
       "source": "qq-group-index.ts",
@@ -18,8 +18,12 @@
     {
       "source": "qq-main.js",
       "path": "plugins/qq/main.js",
-      "sha256": "21c7c04baa0e156b47b708960716a07d02fa5650b48c7ea7491826885883c64d",
+      "sha256": "54fdd16f92dbc0ee08cffc68e936d2915be312eb29fbc84dedff8cefb7300adb",
       "accept": [
+        "54fdd16f92dbc0ee08cffc68e936d2915be312eb29fbc84dedff8cefb7300adb",
+        "25fb57123896bb251b69be52a216dc264346f6fab2b716b1624211337fb4fe2d",
+        "d26db964bedb94837e375a0e269b287538478098ab88f94223c776d3d6497c32",
+        "1d37a1219fe1cbfb6034aa2e02d53e007a85aaff254e927ef2c5ddbba493be4b",
         "21c7c04baa0e156b47b708960716a07d02fa5650b48c7ea7491826885883c64d",
         "686d5ad70395d87b0463bb5c9c2a96a84bc1035fce711e99075bee5ee5d8e2eb",
         "015a78514aa159abaa2630d8377a9e76637bf73e2b8af4489f1997c4288c6be9",
@@ -95,6 +99,16 @@
       ],
       "create": false,
       "optionalBase": "plugins/qq/sub/gallery/index.ts"
+    },
+    {
+      "path": "plugins/qq/managed/bootstrap.cjs",
+      "source": "qq-bootstrap.cjs",
+      "accept": [
+        "718d746e804a5a0b8fec9db450d79d345fb6e0918e109ece497ae86565c40b4d",
+        "45d9940b4e7c2479defb8d240d9f860e7e59129c2ed49e278a585389a0e76c59"
+      ],
+      "sha256": "718d746e804a5a0b8fec9db450d79d345fb6e0918e109ece497ae86565c40b4d",
+      "create": false
     }
   ]
 }
