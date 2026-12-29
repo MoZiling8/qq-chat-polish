@@ -1,5 +1,9 @@
 # QQ 文字与分享卡片
 
+## 2026.12.29.2 QQ 私聊合并转发
+
+QQ 私聊支持读取合并转发及其引用。优先读取随消息附带的内容，缺少正文时按转发编号补取。保留发言顺序，引用中的链接、文件、嵌套转发不自动打开。最多展开 100 条、6 张图，仍受消息和媒体上限约束；图片读取失败时保留文字。启用识图后转发图片也会经过已配置的识图服务。截图按字段提取，结果需人工核对。安装后重启鲸鱼。离线测试使用 Node 24 运行 node --test test-forward.mjs。[下载八模块合集](https://github.com/Tianming-Lei/whalelife-monitor/raw/zip/dist-whalelife-suite.zip)。
+
 ## 2026.12.29.1 QQ 图库配文发送
 
 QQ 主插件与已安装的图库子插件兼容图片项的空文字和文字项的默认模式，保留参数检查。完整修复需要同时更新主模型图片路由与 QQ 补丁，或安装合集后重启鲸鱼。[下载八模块合集](https://github.com/Tianming-Lei/whalelife-monitor/raw/zip/dist-whalelife-suite.zip)。
