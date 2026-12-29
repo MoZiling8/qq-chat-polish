@@ -107,3 +107,32 @@ test("managed mixed cards keep only evidenced private text at its original posit
  result.msgList=[card,{...row("test"),...bad}];assert.equal(await read(peer),result);}
  result.msgList=[row("solo")];assert.equal(await read(peer),result);
 });
+test("question scope is explicit, ordinal positions survive skipped images",async()=>{
+ const cfg={visionModelId:"mock",accountId:"10001",maxMediaItems:8,maxMessageChars:16000,allowedUsers:["10002"]};
+ const txt=text=>({type:"text",data:{text}});
+ const img=i=>({type:"image",data:{url:"https://example.invalid/"+i}});
+ const wrap=(...items)=>({type:"forward",data:{content:items.map(x=>({message:[x]}))}});
+ const empty={type:"forward",data:{id:"5"}};
+ const card=wrap(wrap(txt("inside"),img(1),img(2)),txt("outside"),img(3));
+ let gets=[],lookups=0;
+ const r=new MediaReader({},cfg,{request:async()=>{lookups++;return {messages:[]}}},new AbortController().signal);
+ r.fetchImage=async d=>{gets.push(Number(d.url.split("/").pop()));return {pages:1,bytes:Buffer.from(d.url)}};
+ r.describeImages=async()=>"result";
+ async function run(q,record=card){gets=[];lookups=0;return (await r.normalizeNative({peer:"direct:10002",sender:"10002",segments:[record,txt(q)]})).text}
+ const top=await run("只核对这次引用记录的最外层，共有几条？内层卡片只写“聊天记录”。");
+ assert.match(top,/接口返回3条.*聊天记录.*outside/s);assert.doesNotMatch(top,/inside/);assert.deepEqual(gets,[]);
+ await run("最外层有几条？",wrap(empty));assert.equal(lookups,0);
+ assert.match(await run("只读文字"),/inside.*outside/s);assert.deepEqual(gets,[]);
+ await run("只看第九张图",wrap(...Array.from({length:10},(_,i)=>img(i+1))));assert.deepEqual(gets,[9]);
+ assert.match(await run("只看第2张图，写出数字"),/原第2张图.*引用图1/);assert.deepEqual(gets,[2]);
+ const selected=await run("只看第3张图片，报出名称、数量和日期。");
+ assert.deepEqual(gets,[3]);assert.doesNotMatch(selected,/inside|outside/);
+ await run("只看第1张图",wrap(img(1),empty));assert.equal(lookups,0);
+ assert.match(await run("只看第2条"),/│ 2 .*outside/);assert.deepEqual(gets,[]);
+ assert.match(await run("只看第4条"),/超出可读/);
+ assert.match(await run("只看第1张图",wrap(empty,img(2))),/不能确认/);assert.deepEqual(gets,[]);
+ for(const q of ["","请总结","不只看文字","只看第1张图和第3张图","不要跳过图片","只读文字，另外看看图片","先看图片再只看最外层","只看第1张图到第3张图","请对比内层和外层","只看第一张图，还要第二张","只看文字和截图","只看第2条以及第一张图"]){
+  assert.match(await run(q),/inside.*outside/s);assert.deepEqual(gets,[1,2,3],q);
+ }
+ await run("请总结",wrap(txt("只看第1张图"),img(1),img(2)));assert.deepEqual(gets,[1,2]);
+});
